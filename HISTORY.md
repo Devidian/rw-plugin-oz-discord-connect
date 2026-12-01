@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.26.2] - 2026-12-01 | Rising World 0.9.4
+
+- Use the game date API for the Discord time command, including season, year and zero-padded time.
+- Update the provided Rising World Plugin API to 0.9.4.
+
+
 ## [0.26.1] - 2026-11-27 | Webhook delivery recovery
 
 - A failed screenshot submission releases the delivery queue so the next Discord message can proceed. Plugin shutdown interrupts pending webhook waits during reload.

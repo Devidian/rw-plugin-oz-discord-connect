@@ -12,7 +12,7 @@ import net.risingworld.api.database.WorldDatabase.Target;
 import net.risingworld.api.definitions.Definitions;
 import net.risingworld.api.definitions.WeatherDefs;
 import net.risingworld.api.objects.Player;
-import net.risingworld.api.objects.Time.Unit;
+import net.risingworld.api.utils.GameDate;
 
 public final class DiscordCommandService {
     private final DiscordConnect plugin;
@@ -105,13 +105,14 @@ public final class DiscordCommandService {
     }
 
     private DiscordCommandResult gameTime(DiscordCommandRequest request) {
+        GameDate date = Server.getGameDate();
         String season = plugin.getTranslator().get(
-                "TC_SEASON_" + Server.getCurrentSeason().toString().toUpperCase(), settings.botLang);
+                "TC_SEASON_" + date.getSeason().name().toUpperCase(java.util.Locale.ROOT), settings.botLang);
         return text(request, plugin.getTranslator().get("tc.cmd.out.time", settings.botLang)
-                .replace("PH_TIME", Server.getGameTime(Unit.Hours) + ":" + Server.getGameTime(Unit.Minutes))
+                .replace("PH_TIME", String.format(java.util.Locale.ROOT, "%02d:%02d", date.getHour(), date.getMinute()))
                 .replace("PH_SEASON", season)
-                .replace("PH_YEAR", String.valueOf(Server.getGameTime(Unit.Years)))
-                .replace("PH_DAY", String.valueOf(Server.getGameTime(Unit.Days))));
+                .replace("PH_YEAR", Integer.toString(date.getYear()))
+                .replace("PH_DAY", Integer.toString(date.getDay())));
     }
 
     private DiscordCommandResult weather(DiscordCommandRequest request) {
