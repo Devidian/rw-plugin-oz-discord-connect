@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import net.dv8tion.jda.api.Permission;
 
 import de.omegazirkel.risingworld.DiscordConnect;
 import net.dv8tion.jda.api.JDA;
@@ -18,6 +20,7 @@ import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import net.dv8tion.jda.api.entities.channel.concrete.ThreadChannel;
 import net.dv8tion.jda.api.events.ExceptionEvent;
 import net.dv8tion.jda.api.events.GenericEvent;
+import net.dv8tion.jda.api.events.StatusChangeEvent;
 import net.dv8tion.jda.api.events.guild.GuildReadyEvent;
 import net.dv8tion.jda.api.events.guild.GuildUnavailableEvent;
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
@@ -37,6 +40,7 @@ public final class JdaDiscordClient implements EventListener, AutoCloseable {
     private volatile JDA jda;
     private volatile String ownerId;
     private volatile boolean accepting;
+    private final AtomicLong connectionEpoch = new AtomicLong();
 
     public JdaDiscordClient(DiscordConnect plugin) {
         this.plugin = plugin;
@@ -58,7 +62,27 @@ public final class JdaDiscordClient implements EventListener, AutoCloseable {
     }
 
     public boolean isReady() {
-        return jda != null && jda.getStatus() == JDA.Status.CONNECTED;
+        JDA connection = jda;
+        return accepting && connection != null && connection.getStatus() == JDA.Status.CONNECTED;
+    }
+
+    public long connectionEpoch() { return connectionEpoch.get(); }
+
+    public boolean canReceiveChat(long channelId, String channelName) {
+        JDA connection = jda;
+        if (connection == null || !isReady()) return false;
+        return connection.getTextChannels().stream()
+                .filter(channel -> channel.getIdLong() == channelId || channel.getName().equalsIgnoreCase(channelName))
+                .anyMatch(channel -> !connection.getUnavailableGuilds().contains(channel.getGuild().getId())
+                        && channel.getGuild().getSelfMember().hasPermission(channel, Permission.VIEW_CHANNEL));
+    }
+
+    public boolean canSendChat(long channelId) {
+        JDA connection = jda;
+        if (connection == null || !isReady() || channelId <= 0) return false;
+        TextChannel channel = connection.getTextChannelById(channelId);
+        return channel != null && !connection.getUnavailableGuilds().contains(channel.getGuild().getId())
+                && channel.canTalk();
     }
 
     public void stopAccepting() {
@@ -177,6 +201,8 @@ public final class JdaDiscordClient implements EventListener, AutoCloseable {
             DiscordConnect.logger().info("Discord connection reconnected");
         } else if (event instanceof SessionDisconnectEvent) {
             DiscordConnect.logger().warn("Discord connection disconnected");
+        } else if (event instanceof StatusChangeEvent status && status.getOldStatus() == JDA.Status.CONNECTED) {
+            connectionEpoch.incrementAndGet();
         } else if (event instanceof ExceptionEvent exception) {
             Throwable cause = exception.getCause();
             DiscordConnect.logger().warn("JDA callback exception: " + (cause == null ? "unknown" : cause.getMessage()));
@@ -184,7 +210,7 @@ public final class JdaDiscordClient implements EventListener, AutoCloseable {
     }
 
     private void onMessage(MessageReceivedEvent event) {
-        if (!accepting || !event.isFromGuild() || event.getAuthor().isBot()) {
+        if (!accepting || !event.isFromGuild() || !(event.getChannel() instanceof TextChannel) || event.getAuthor().isBot()) {
             return;
         }
         Guild guild = event.getGuild();
@@ -197,7 +223,7 @@ public final class JdaDiscordClient implements EventListener, AutoCloseable {
                 guild.getName(),
                 event.getChannel().getIdLong(),
                 event.getChannel().getName());
-        plugin.dispatchDiscordChat(message);
+        plugin.dispatchDiscordChat(this, connectionEpoch(), message);
     }
 
     private void onCommand(SlashCommandInteractionEvent event) {

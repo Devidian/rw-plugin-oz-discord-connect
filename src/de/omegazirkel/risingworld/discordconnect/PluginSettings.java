@@ -33,6 +33,7 @@ public class PluginSettings {
 	// Settings
 	public String joinDiscord = "";
 	public boolean botEnable = false;
+	public boolean botConfigurationKnown = false;
 	public boolean sendPluginWelcome = false;
 	public String botToken = "";
 	public String botAdmins = "";
@@ -110,6 +111,7 @@ public class PluginSettings {
 	}
 
 	public void initSettings(String filePath) {
+		botConfigurationKnown = false;
 		Path settingsFile = Paths.get(filePath);
 		Path defaultSettingsFile = settingsFile.resolveSibling("settings.default.json");
 		try {
@@ -136,7 +138,8 @@ public class PluginSettings {
 			addTeleportCommand = settings.getProperty("addTeleportCommand", "true").contentEquals("true");
 
 			botChatChannelName = settings.getProperty("botChatChannelName", "server-chat");
-			botEnable = settings.getProperty("botEnable", "false").contentEquals("true");
+			String botEnabled = settings.getProperty("botEnable", "false");
+			botEnable = "true".equalsIgnoreCase(botEnabled);
 			botSecure = settings.getProperty("botSecure", "true").contentEquals("true");
 			botToken = settings.getProperty("botToken", "");
 			botLang = settings.getProperty("botLang", "en");
@@ -218,6 +221,8 @@ public class PluginSettings {
 			// logger().info("Will send status to Discord: " + String.valueOf(postStatus));
 			logger().info("Will send support tickets to Discord: " + String.valueOf(postSupport));
 			logger().info("Sending welcome message on login is: " + String.valueOf(sendPluginWelcome));
+
+			botConfigurationKnown = "true".equalsIgnoreCase(botEnabled) || "false".equalsIgnoreCase(botEnabled);
 
 		} catch (IOException ex) {
 			logger().error("IOException on initSettings: " + ex.getMessage());

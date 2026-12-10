@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [0.26.3] - 2026-12-10
+
+- Request Discord chat consent only when the configured chat connection can exchange messages. Preserve native chat during outages.
+
 ## [0.26.2] - 2026-12-01 | Rising World 0.9.4
 
 - Use the game date API for the Discord time command, including season, year and zero-padded time.

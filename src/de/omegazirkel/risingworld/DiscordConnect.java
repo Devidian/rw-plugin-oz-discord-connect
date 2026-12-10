@@ -15,6 +15,7 @@ public final class DiscordConnect extends DiscordConnectRuntime implements Liste
     public static DiscordConnect instance;
 
     public static OZLogger logger() { return DiscordConnectRuntime.logger(); }
+    @Override public String getDiscordBotIntegrationState() { return super.getDiscordBotIntegrationState(); }
     public void notifyRestartStatus(String state) { super.notifyRestartStatus(state); }
 
     @Override

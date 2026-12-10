@@ -41,6 +41,7 @@ import de.omegazirkel.risingworld.discordconnect.AdminRestartBridge;
 import de.omegazirkel.risingworld.discordconnect.ChatShortcutParser;
 import de.omegazirkel.risingworld.discordconnect.DiscordConnectPluginInfoStatusProvider;
 import de.omegazirkel.risingworld.discordconnect.DiscordChatMessage;
+import de.omegazirkel.risingworld.discordconnect.DiscordChatConnection;
 import de.omegazirkel.risingworld.discordconnect.DiscordCommandRequest;
 import de.omegazirkel.risingworld.discordconnect.DiscordCommandResult;
 import de.omegazirkel.risingworld.discordconnect.DiscordCommandService;
@@ -52,6 +53,8 @@ import de.omegazirkel.risingworld.discordconnect.ui.DiscordConnectPlayerPluginSe
 import de.omegazirkel.risingworld.tools.Colors;
 import de.omegazirkel.risingworld.tools.DiagnosticThreadFactory;
 import de.omegazirkel.risingworld.tools.I18n;
+import de.omegazirkel.risingworld.tools.ExternalDataConsent;
+import de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose;
 import de.omegazirkel.risingworld.tools.OZLogger;
 import de.omegazirkel.risingworld.tools.PlayerSettings;
 import de.omegazirkel.risingworld.tools.ServerThreadDispatcher;
@@ -88,7 +91,13 @@ class DiscordConnectRuntime extends Plugin {
 	static final Colors c = Colors.getInstance();
 	private static I18n t = null;
 	private static PluginSettings s = null;
-	private JdaDiscordClient discordClient;
+	private volatile JdaDiscordClient discordClient;
+	private final DiscordChatConnection chatConnection = new DiscordChatConnection();
+	private volatile String botIntegrationState = "unknown";
+	private volatile ChatConfig chatConfig;
+
+	private record ChatConfig(boolean enabled, URI webhook, long channelId, String incomingChannel, String syntax) { }
+	private record ChatRoute(JdaDiscordClient bot, long connectionEpoch, ChatConfig config) { }
 	private DiscordCommandService commandService;
 	private CloseableHttpAsyncClient webhookHttpClient;
 	private String activeBotToken;
@@ -182,8 +191,7 @@ class DiscordConnectRuntime extends Plugin {
 		}
 		s.initSettings();
 		discordConsentRegistration = de.omegazirkel.risingworld.tools.ExternalDataConsent.registerPurpose(
-				de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.DISCORD,
-				() -> true);
+				Purpose.DISCORD, () -> currentChatRoute() != null, false);
 			commandService = new DiscordCommandService((DiscordConnect) this);
 		this.initialize();
 		this.statusNotification("tc.status.enabled");
@@ -195,7 +203,10 @@ class DiscordConnectRuntime extends Plugin {
 		PlayerPluginSettingsOverlay.registerPlayerPluginData(new DiscordConnectPlayerPluginData(getDescription("version")));
 		PlayerPluginSettingsOverlay.registerPlayerPluginAdminSettings(
 				new PlayerPluginAdminSettings(name, getDescription("version"), () -> s.adminSettingsEntries(),
-						s::initSettings));
+						() -> {
+							s.initSettings();
+							initialize();
+						}));
 			PluginInfoStatusProviders
 						.registerProvider(new DiscordConnectPluginInfoStatusProvider(
 								(DiscordConnect) this, getDescription("version")));
@@ -219,8 +230,20 @@ class DiscordConnectRuntime extends Plugin {
 		PluginMenuManager.showMenu(player, items);
 	}
 
+	/** Explicit bot configuration state. Connection loss never relinquishes chat ownership. */
+	public String getDiscordBotIntegrationState() {
+		return botIntegrationState;
+	}
+
 	private void initialize() {
-		if (!s.botEnable) {
+		chatConfig = null;
+		chatConnection.reset();
+		botIntegrationState = !s.botConfigurationKnown ? "unknown" : s.botEnable ? "active" : "inactive";
+		if (!"active".equals(botIntegrationState)) {
+			if (activityTask != null) {
+				activityTask.cancel();
+				activityTask = null;
+			}
 			stopDiscordClient();
 			logger().warn("Discord bot is disabled");
 			return;
@@ -244,6 +267,9 @@ class DiscordConnectRuntime extends Plugin {
 			});
 		}
 
+		chatConfig = new ChatConfig(s.postChat, configuredChatWebhook(), s.chatChannelId,
+				s.botChatChannelName, s.discordChatSyntax);
+
 		// Start activity update timer
 		if (activityTask != null) {
 			activityTask.cancel();
@@ -251,10 +277,60 @@ class DiscordConnectRuntime extends Plugin {
 		activityTask = new TimerTask() {
 			@Override
 			public void run() {
-				dispatchServer(DiscordConnectRuntime.this::updateDiscordActivity);
+				dispatchServer(() -> {
+					refreshChatConsent();
+					updateDiscordActivity();
+				});
 			}
 		};
-		activityTimer.schedule(activityTask, 0, 10000); // Check every 10 seconds
+		activityTimer.schedule(activityTask, 0, 1000);
+	}
+
+	private URI configuredChatWebhook() {
+		URI webhook = s.webHookChatUrl;
+		return webhook == null || webhook.toString().isBlank() ? null : webhook;
+	}
+
+	private ChatRoute currentChatRoute() {
+		JdaDiscordClient bot = discordClient;
+		ChatConfig config = chatConfig;
+		if (config == null || !config.enabled() || bot == null || !bot.isReady()) return null;
+		long epoch = bot.connectionEpoch();
+		if (!bot.canReceiveChat(config.channelId(), config.incomingChannel())) return null;
+		boolean canSend = config.webhook() == null ? bot.canSendChat(config.channelId())
+				: chatConnection.webhookReady(config.webhook(), bot, epoch);
+		if (!canSend || bot != discordClient || epoch != bot.connectionEpoch()
+				|| config != chatConfig || !bot.isReady()) return null;
+		return new ChatRoute(bot, epoch, config);
+	}
+
+	private void refreshChatConsent() {
+		ChatConfig config = chatConfig;
+		if (config != null && config.enabled()) chatConnection.refresh(config.webhook(), discordClient, webhookHttpClient);
+		if (currentChatRoute() == null) return;
+		for (Player player : Server.getAllPlayers()) notifyPendingChatConsent(player);
+	}
+
+	private void notifyPendingChatConsent(Player player) {
+		ExternalDataConsent.notifyPending(player, Purpose.DISCORD, getDescription("name"),
+				t.get("tc.chat.consent.required", player));
+	}
+
+	private void submitPlayerChat(ChatRoute route, int dbId, String name, String content, byte[] image, String language) {
+		submitDiscordTransport(() -> {
+			ChatRoute live = currentChatRoute();
+			if (live == null || live.bot() != route.bot() || live.connectionEpoch() != route.connectionEpoch()
+					|| live.config() != route.config() || !ExternalDataConsent.isGranted(dbId, Purpose.DISCORD)) return;
+			if (route.config().webhook() != null) {
+				sendDiscordMessageToWebHookNow(name, content, route.config().webhook(), image);
+			} else {
+				String formatted = route.config().syntax()
+						.replace("**PH_PLAYER**", name)
+						.replace("**PH_LANGUAGE**", language)
+						.replace("**PH_MESSAGE**", content);
+				sendDiscordMessageToTextChannelNow(route.bot(), formatted, route.config().channelId(), image);
+			}
+		});
 	}
 
 	private void updateDiscordActivity() {
@@ -276,6 +352,9 @@ class DiscordConnectRuntime extends Plugin {
 	 */
 	@Override
 	public void onDisable() {
+		botIntegrationState = "unknown";
+		chatConfig = null;
+		chatConnection.reset();
 		if (erasureRegistration != null) erasureRegistration.close();
 		try { if (discordConsentRegistration != null) discordConsentRegistration.close(); }
 		catch (Exception ex) { logger().warn("Discord consent registration cleanup failed: " + ex.getMessage()); }
@@ -474,72 +553,66 @@ class DiscordConnectRuntime extends Plugin {
 	 */
 	public void onPlayerChat(PlayerChatEvent event) {
 
+		if (event.isCancelled()) return;
+		ChatRoute route = currentChatRoute();
+		if (route == null) return;
 		String message = event.getChatMessage();
 		String noColorText = message.replaceAll("</?color(?:=#?[A-Fa-f0-9]{6})?>", "");
-		Boolean processMessage = s.postChat;
-
-		if (!processMessage) {
-			return;
-		}
+		pluginGlobalIntercom = getPluginByName("OZ - Global Intercom");
 		if (pluginGlobalIntercom != null) {
-			processMessage = !isGlobalIntercomMessage(event.getPlayer(), event.getChatMessage());
-			if (noColorText.startsWith("#%")) {
-				noColorText = noColorText.substring(2);
-			}
+			if (noColorText.startsWith("#%")) noColorText = noColorText.substring(2);
+			else if (isGlobalIntercomMessage(event.getPlayer(), message)) return;
 		}
-		if (!processMessage || noColorText.trim().isEmpty()) return;
-		// A disconnected or disabled bot makes the game chat local for everyone.
-		if (!s.botEnable || discordClient == null || !discordClient.isReady()) return;
+		if (noColorText.isBlank()) return;
+		event.setCancelled(true);
 		if (!de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(
 				event.getPlayer(), de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.DISCORD)) {
-			event.setCancelled(true);
 			event.getPlayer().sendTextMessage(t.get("tc.chat.consent.required",
 					de.omegazirkel.risingworld.OZTools.getPlayerLanguage(event.getPlayer())));
 			return;
 		}
 
-		if (processMessage && noColorText.trim().length() > 0) {
-			Player player = event.getPlayer();
-			String teleportCommand = "`goto " + player.getPosition().toString().replaceAll("[,()]", "") + "`";
-			ChatShortcutParser.Result shortcuts = ChatShortcutParser.parse(noColorText, teleportCommand);
-			noColorText = shortcuts.message();
-			// check for teleport shortcut
+		Player player = event.getPlayer();
+		String teleportCommand = "`goto " + player.getPosition().toString().replaceAll("[,()]", "") + "`";
+		ChatShortcutParser.Result shortcuts = ChatShortcutParser.parse(noColorText, teleportCommand);
+		noColorText = shortcuts.message();
+		// check for teleport shortcut
 
-			// check for screenshot shortcut
-			Boolean screenshotWithoutGui = shortcuts.screenshotWithoutGui();
-			Boolean hasScreenshot = shortcuts.hasScreenshot();
+		// check for screenshot shortcut
+		Boolean screenshotWithoutGui = shortcuts.screenshotWithoutGui();
+		Boolean hasScreenshot = shortcuts.hasScreenshot();
 
-			if (s.allowScreenshots == true && hasScreenshot == true) {
-				int playerResolutionX = player.getScreenResolutionX();
-				float sizeFactor = 1.0f;
-				if (playerResolutionX > s.maxScreenWidth) {
-					sizeFactor = (s.maxScreenWidth * 1f / playerResolutionX * 1f);
-				}
-				final String textToSend = noColorText;
-				final String playerName = player.getName();
-				final String playerLanguage = de.omegazirkel.risingworld.OZTools.getPlayerLanguage(player);
-				logger().debug("Taking screenshot with factor " + sizeFactor);
-				player.createScreenshot(sizeFactor, 1, !screenshotWithoutGui, (BufferedImage bimg) -> {
-					if (!de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(
-							player.getDbID(), de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.DISCORD)) return;
-					final ByteArrayOutputStream os = new ByteArrayOutputStream();
-					try {
-						ImageIO.write(bimg, "jpg", os);
-						this.sendDiscordChatMessage(playerName, textToSend, os.toByteArray(), playerLanguage);
-					} catch (Exception e) {
-						// throw new UncheckedIOException(ioe);
-						logger().error(e.toString());
-					}
-				});
-			} else {
-				if (hasScreenshot == true) {
-					logger().warn("⚠️ Screenshot taking not enabled");
-				}
-				this.sendDiscordChatMessage(player.getName(), noColorText, de.omegazirkel.risingworld.OZTools.getPlayerLanguage(player));
+		if (s.allowScreenshots == true && hasScreenshot == true) {
+			int playerResolutionX = player.getScreenResolutionX();
+			float sizeFactor = 1.0f;
+			if (playerResolutionX > s.maxScreenWidth) {
+				sizeFactor = (s.maxScreenWidth * 1f / playerResolutionX * 1f);
 			}
-			broadcastChatMessage(player, noColorText);
-			event.setCancelled(true);
+			final String textToSend = noColorText;
+			final String playerName = player.getName();
+			final int playerDbId = player.getDbID();
+			final String playerLanguage = de.omegazirkel.risingworld.OZTools.getPlayerLanguage(player);
+			logger().debug("Taking screenshot with factor " + sizeFactor);
+			player.createScreenshot(sizeFactor, 1, !screenshotWithoutGui, (BufferedImage bimg) -> {
+				if (!de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(
+						playerDbId, Purpose.DISCORD)) return;
+				final ByteArrayOutputStream os = new ByteArrayOutputStream();
+				try {
+					ImageIO.write(bimg, "jpg", os);
+					submitPlayerChat(route, playerDbId, playerName, textToSend, os.toByteArray(), playerLanguage);
+				} catch (Exception e) {
+					// throw new UncheckedIOException(ioe);
+					logger().error(e.toString());
+				}
+			});
+		} else {
+			if (hasScreenshot == true) {
+				logger().warn("⚠️ Screenshot taking not enabled");
+			}
+			submitPlayerChat(route, player.getDbID(), player.getName(), noColorText, null,
+					de.omegazirkel.risingworld.OZTools.getPlayerLanguage(player));
 		}
+		broadcastChatMessage(player, noColorText);
 	}
 
 	private boolean isGlobalIntercomMessage(Player player, String message) {
@@ -590,6 +663,7 @@ class DiscordConnectRuntime extends Plugin {
 	 * @param event
 	 */
 	public void onPlayerSpawn(PlayerSpawnEvent event) {
+		if (currentChatRoute() != null) notifyPendingChatConsent(event.getPlayer());
 		if (s.sendPluginWelcome) {
 			Player player = event.getPlayer();
 			String lang = de.omegazirkel.risingworld.OZTools.getPlayerLanguage(player);
@@ -1002,10 +1076,18 @@ class DiscordConnectRuntime extends Plugin {
 	}
 
 	public boolean dispatchDiscordChat(DiscordChatMessage message) {
+		JdaDiscordClient bot = discordClient;
+		return bot != null && dispatchDiscordChat(bot, bot.connectionEpoch(), message);
+	}
+
+	public boolean dispatchDiscordChat(JdaDiscordClient bot, long connectionEpoch, DiscordChatMessage message) {
+		ChatConfig config = chatConfig;
 		return dispatchServer(() -> {
-			if (!s.botEnable || discordClient == null || !discordClient.isReady()) return;
-			if (!message.channelName().equalsIgnoreCase(s.botChatChannelName)
-					&& message.channelId() != s.chatChannelId) {
+			ChatRoute route = currentChatRoute();
+			if (route == null || route.bot() != bot || route.connectionEpoch() != connectionEpoch
+					|| route.config() != config) return;
+			if (!message.channelName().equalsIgnoreCase(config.incomingChannel())
+					&& message.channelId() != config.channelId()) {
 				return;
 			}
 			String color = message.admin() && s.showGroup ? s.colorLocalAdmin : s.colorLocalDiscord;

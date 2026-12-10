@@ -82,6 +82,17 @@ jobs:
             -Dversion=0.9.4 \
             -Dpackaging=jar
 
+      - name: Checkout OZ Tools dependency
+        uses: actions/checkout@v6
+        with:
+          repository: Devidian/rw-plugin-oz-tools
+          ref: v0.33.0
+          path: .ci/rw-plugin-oz-tools
+
+      - name: Install OZ Tools dependency
+        working-directory: .ci/rw-plugin-oz-tools
+        run: mvn -B -DskipTests install
+
       - name: Check API helper
         run: ./scripts/verify-plugin-api.sh --summary
 
@@ -164,6 +175,17 @@ jobs:
             -DartifactId=PluginAPI \
             -Dversion=0.9.4 \
             -Dpackaging=jar
+
+      - name: Checkout OZ Tools dependency
+        uses: actions/checkout@v6
+        with:
+          repository: Devidian/rw-plugin-oz-tools
+          ref: v0.33.0
+          path: .ci/rw-plugin-oz-tools
+
+      - name: Install OZ Tools dependency
+        working-directory: .ci/rw-plugin-oz-tools
+        run: mvn -B -DskipTests install
 
       - name: Verify tag, POM, and plugin.yml versions match
         if: startsWith(github.ref, 'refs/tags/')
