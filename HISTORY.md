@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.27.0] - 2026-12-13
+
+- Integrate with optional Advanced Chat priority. Use § for Discord while ordinary messages remain local. Keep consent checks and Discord transport formatting.
+- Migrate legacy color tags to hexadecimal RGB and preview colors with the native picker. Back up settings before updating.
+- Requires OZ Tools 0.36.0. Install Tools first. Chat colors apply through the colon and message text stays white.
+
 ## [0.26.3] - 2026-12-10
 
 - Request Discord chat consent only when the configured chat connection can exchange messages. Preserve native chat during outages.

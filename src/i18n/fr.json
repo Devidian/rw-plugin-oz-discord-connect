@@ -263,23 +263,23 @@
         "label": "Colorer le chat"
       },
       "colorlocaladmin": {
-        "desc": "Couleur RichText des messages admin locaux.",
+        "desc": "Couleur des messages admin locaux.",
         "label": "Couleur locale admin"
       },
       "colorlocaldiscord": {
-        "desc": "Couleur RichText des messages locaux venant de Discord.",
+        "desc": "Couleur des messages locaux venant de Discord.",
         "label": "Couleur locale Discord"
       },
       "colorlocalother": {
-        "desc": "Couleur RichText des autres messages de chat local.",
+        "desc": "Couleur des autres messages de chat local.",
         "label": "Couleur locale des autres"
       },
       "colorlocalself": {
-        "desc": "Couleur RichText des propres messages de chat local.",
+        "desc": "Couleur des propres messages de chat local.",
         "label": "Couleur locale personnelle"
       },
       "colorsupport": {
-        "desc": "Couleur RichText utilisée pour les messages de support.",
+        "desc": "Couleur utilisée pour les messages de support.",
         "label": "Couleur du support"
       },
       "defaultchatprefix": {

@@ -1,6 +1,6 @@
 # OmegaZirkel Discord-Plugin for Rising World
 
-When the configured Discord chat connection can send and receive messages, community chat requires the player's Discord data permission. A player without it receives a consent hint instead of a local copy, and incoming Discord chat reaches only consenting players. Discord support, broadcast and yell commands also reach consenting players only; the Discord online command uses a DBID instead of name and UID for nonconsenting players. If the bot is disabled or disconnected, local game chat is available to every player.
+When public chat is enabled and Discord can send and receive messages, community chat requires the player's Discord data permission. A player without it receives a consent hint instead of a local copy, and incoming Discord chat reaches only consenting players. Discord support, broadcast and yell commands also reach consenting players only; the Discord online command uses a DBID instead of name and UID for nonconsenting players. If the bot is disabled or disconnected, local game chat is available to every player.
 
 **Build baseline:** JDK 25 (`--release 25`) and the bundled Rising World PluginAPI 0.9.4 JAR.
 
@@ -167,11 +167,32 @@ The settings.<world>.json contains all you need to configure this plugin
 | maxScreenWidth              | 1920            | -                                                                                                                  |
 | colorizeChat                | true            | -                                                                                                                  |
 | showGroup                   | false           | -                                                                                                                  |
-| colorSupport                | <color=#782d8e> | -                                                                                                                  |
-| colorLocalSelf              | <color=#ddffdd> | -                                                                                                                  |
-| colorLocalAdmin             | <color=#db3208> | -                                                                                                                  |
-| colorLocalOther             | <color=#dddddd> | -                                                                                                                  |
-| colorLocalDiscord           | <color=#ddddff> | -                                                                                                                  |
+| colorSupport                | `#782d8e`       | -                                                                                                                  |
+| colorLocalSelf              | `#ddffdd`       | -                                                                                                                  |
+| colorLocalAdmin             | `#db3208`       | -                                                                                                                  |
+| colorLocalOther             | `#dddddd`       | -                                                                                                                  |
+| colorLocalDiscord           | `#ddddff`       | -                                                                                                                  |
+
+### Optional Advanced Chat routing
+
+With Advanced Chat priority enabled and the Discord prefix registered, type `§`
+followed by your message to send it to Discord. Advanced Chat controls the prefix
+and the default 📢 indicator. Game-side messages in both directions use its
+formatting and respect each recipient's Discord message permission. Discord
+Connect retains its own bot or webhook delivery, shortcuts, and Discord-side
+format. Ordinary local chat stays in the game and is available without Discord
+permission. Discord Connect keeps its standalone chat behavior when Advanced
+Chat is unavailable, its priority is disabled, or prefix registration fails.
+
+### Color settings
+
+Color settings in `settings.<world>.json` accept `#RGB` and `#RRGGBB` and
+have a picker and preview in the Plugin Manager. Existing JSON color tags such
+as `<color=#ddffdd>` migrate to the corresponding hex value automatically.
+Invalid colors are logged by setting name and replaced with the defaults in the
+table. The legacy `settings.properties` file still requires manual transfer.
+For rollback to a version that expects color tags, restore the previous color
+values from a backup or wrap each hex value in `<color=…>`.
 
 ## Contributor Workflow
 

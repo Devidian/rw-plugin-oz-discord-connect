@@ -209,7 +209,7 @@ public final class DiscordCommandService {
         if (!ExternalDataConsent.isGranted(player, ExternalDataConsent.Purpose.DISCORD)) {
             return text(request, "Player has not permitted Discord messages");
         }
-        player.sendTextMessage(settings.colorSupport + "[SUPPORT] " + request.displayName() + ": "
+        player.sendTextMessage(DiscordColors.tag(settings.colorSupport) + "[SUPPORT] " + request.displayName() + ": "
                 + colors.endTag + message);
         return text(request, "Message sent to " + player.getName());
     }
@@ -225,7 +225,7 @@ public final class DiscordCommandService {
     }
 
     private DiscordCommandResult broadcast(DiscordCommandRequest request, boolean yell) {
-        String message = settings.colorSupport + "[" + option(request, "channel", "local") + "] "
+        String message = DiscordColors.tag(settings.colorSupport) + "[" + option(request, "channel", "local") + "] "
                 + request.displayName() + ": " + colors.endTag + option(request, "text", "Hello World!");
         int delivered = 0;
         for (Player player : Server.getAllPlayers()) {

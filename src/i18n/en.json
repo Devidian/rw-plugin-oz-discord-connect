@@ -1,6 +1,6 @@
 {
   "tc": {
-    "chat": { "consent": { "required": "The Discord community chat requires your permission for external data processing. Please choose under /ozt privacy. If Discord is unavailable, local chat is available to everyone." } },
+    "chat": { "consent": { "required": "Chat messages between the game and Discord require your permission under /ozt privacy. You can use Discord chat in-game without a Discord account or server membership." } },
     "bc": {
       "banned": "PH_DISCORDUSER banned player PH_PLAYER, reason: PH_REASON",
       "group": "PH_DISCORDUSER changed permission group of PH_PLAYER to PH_GROUP",
@@ -286,23 +286,23 @@
         "label": "Colorize chat"
       },
       "colorlocaladmin": {
-        "desc": "RichText color for local admin messages.",
+        "desc": "Color for local admin messages.",
         "label": "Local admin color"
       },
       "colorlocaldiscord": {
-        "desc": "RichText color for Discord-origin local messages.",
+        "desc": "Color for Discord-origin local messages.",
         "label": "Local Discord color"
       },
       "colorlocalother": {
-        "desc": "RichText color for other local chat messages.",
+        "desc": "Color for other local chat messages.",
         "label": "Local other color"
       },
       "colorlocalself": {
-        "desc": "RichText color for own local chat messages.",
+        "desc": "Color for own local chat messages.",
         "label": "Local self color"
       },
       "colorsupport": {
-        "desc": "RichText color used for support messages.",
+        "desc": "Color used for support messages.",
         "label": "Support color"
       },
       "defaultchatprefix": {

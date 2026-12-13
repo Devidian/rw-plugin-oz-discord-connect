@@ -1,7 +1,7 @@
 {
   "\n•": "Wenn der DiscordBot in den settings.properties aktiviert wurde, kann ein Admin\nSupport nachrichten an einen oder alle Spieler aus dem Discord schreiben.\n• Es kann ein Kanal definiert werden für Discord um vom Discord aus in den lokalen\nchat im Spiel schreiben zu können.\n• Wenn \"+screen\" oder \"+s\" als Chat-Token geschrieben wird, wird ein Screenshot zum Discord-Kanal gesendet.\n• Wenn \"+screennogui\" oder \"+sng\" als Chat-Token geschrieben wird, wird ein Screenshot ohne Interface zum Discord-Kanal gesendet.\n• Wenn \"+tp\" oder \"+t\" als Chat-Token geschrieben wird, werden deine Koordinaten in den chat und zum Discord gesendet.\n\nZusätzlich gibt es ein paar unterstützende Admin-Befehle.\nFür mehr Informationen tippe PH_CMD_HELP\n",
   "tc": {
-    "chat": { "consent": { "required": "Der Community-Chat über Discord ist nur mit deiner Freigabe für externe Datenverarbeitung möglich. Bitte entscheide unter /ozt privacy. Wenn Discord nicht erreichbar ist, steht der lokale Chat allen Spielern zur Verfügung." } },
+    "chat": { "consent": { "required": "Für Chatnachrichten zwischen Spiel und Discord brauchst du eine Freigabe unter /ozt privacy. Ein Discord-Konto oder eine Mitgliedschaft auf dem Discord-Server ist dafür nicht erforderlich." } },
     "bc": {
       "banned": "PH_DISCORDUSER hat den Spieler PH_PLAYER gebannt, Grund: PH_REASON",
       "group": "PH_DISCORDUSER changed permission-group of PH_PLAYER to PH_GROUP",
@@ -287,23 +287,23 @@
         "label": "Chat einfärben"
       },
       "colorlocaladmin": {
-        "desc": "RichText-Farbe für lokale Admin-Nachrichten.",
+        "desc": "Farbe für lokale Admin-Nachrichten.",
         "label": "Lokale Admin-Farbe"
       },
       "colorlocaldiscord": {
-        "desc": "RichText-Farbe für lokale Nachrichten aus Discord.",
+        "desc": "Farbe für lokale Nachrichten aus Discord.",
         "label": "Lokale Discord-Farbe"
       },
       "colorlocalother": {
-        "desc": "RichText-Farbe für andere lokale Chatnachrichten.",
+        "desc": "Farbe für andere lokale Chatnachrichten.",
         "label": "Lokale Fremdfarbe"
       },
       "colorlocalself": {
-        "desc": "RichText-Farbe für eigene lokale Chatnachrichten.",
+        "desc": "Farbe für eigene lokale Chatnachrichten.",
         "label": "Lokale Eigenfarbe"
       },
       "colorsupport": {
-        "desc": "RichText-Farbe für Supportmeldungen.",
+        "desc": "Farbe für Supportmeldungen.",
         "label": "Support-Farbe"
       },
       "defaultchatprefix": {

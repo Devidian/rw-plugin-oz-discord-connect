@@ -58,11 +58,11 @@
     "reloadplugins": 2
   },
   "color": {
-    "support": "<color=#782d8e>",
-    "localSelf": "<color=#ddffdd>",
-    "localAdmin": "<color=#db3208>",
-    "localOther": "<color=#dddddd>",
-    "localDiscord": "<color=#ddddff>"
+    "support": "#782d8e",
+    "localSelf": "#ddffdd",
+    "localAdmin": "#db3208",
+    "localOther": "#dddddd",
+    "localDiscord": "#ddddff"
   },
   "discord": {
     "chatSyntax": "[🕹️:**PH_LANGUAGE**] **PH_PLAYER**: **PH_MESSAGE**"

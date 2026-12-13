@@ -1,11 +1,8 @@
 package de.omegazirkel.risingworld.discordconnect;
 
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashMap;
@@ -29,6 +26,12 @@ public class PluginSettings {
 	private static OZLogger logger() {
 		return DiscordConnect.logger();
 	}
+
+	private static final String DEFAULT_COLOR_SUPPORT = "#782d8e";
+	private static final String DEFAULT_COLOR_LOCAL_SELF = "#ddffdd";
+	private static final String DEFAULT_COLOR_LOCAL_ADMIN = "#db3208";
+	private static final String DEFAULT_COLOR_LOCAL_OTHER = "#dddddd";
+	private static final String DEFAULT_COLOR_LOCAL_DISCORD = "#ddddff";
 
 	// Settings
 	public String joinDiscord = "";
@@ -77,11 +80,11 @@ public class PluginSettings {
 
 	public boolean colorizeChat = true;
 	public boolean showGroup = false;
-	public String colorSupport = "<color=#782d8e>";
-	public String colorLocalSelf = "<color=#ddffdd>";
-	public String colorLocalAdmin = "<color=#db3208>";
-	public String colorLocalOther = "<color=#dddddd>";
-	public String colorLocalDiscord = "<color=#ddddff>";
+	public String colorSupport = DEFAULT_COLOR_SUPPORT;
+	public String colorLocalSelf = DEFAULT_COLOR_LOCAL_SELF;
+	public String colorLocalAdmin = DEFAULT_COLOR_LOCAL_ADMIN;
+	public String colorLocalOther = DEFAULT_COLOR_LOCAL_OTHER;
+	public String colorLocalDiscord = DEFAULT_COLOR_LOCAL_DISCORD;
 	public String defaultChatPrefix = "[LOCAL] ";
 	public String discordChatSyntax = "[chat] **PH_PLAYER**: **PH_MESSAGE**";
 
@@ -113,7 +116,6 @@ public class PluginSettings {
 	public void initSettings(String filePath) {
 		botConfigurationKnown = false;
 		Path settingsFile = Paths.get(filePath);
-		Path defaultSettingsFile = settingsFile.resolveSibling("settings.default.json");
 		try {
 			JsonSettingsFile.prepareWorldSettings(settingsFile);
 			Properties settings = loadSettings(settingsFile);
@@ -189,11 +191,11 @@ public class PluginSettings {
 
 			colorizeChat = settings.getProperty("colorizeChat", "true").contentEquals("true");
 			showGroup = settings.getProperty("showGroup", "false").contentEquals("true");
-			colorSupport = settings.getProperty("colorSupport", "<color=#782d8e>");
-			colorLocalSelf = settings.getProperty("colorLocalSelf", "<color=#ddffdd>");
-			colorLocalAdmin = settings.getProperty("colorLocalAdmin", "<color=#db3208>");
-			colorLocalOther = settings.getProperty("colorLocalOther", "<color=#dddddd>");
-			colorLocalDiscord = settings.getProperty("colorLocalDiscord", "<color=#ddddff>");
+			colorSupport = readColor(settingsFile, settings, "colorSupport", DEFAULT_COLOR_SUPPORT);
+			colorLocalSelf = readColor(settingsFile, settings, "colorLocalSelf", DEFAULT_COLOR_LOCAL_SELF);
+			colorLocalAdmin = readColor(settingsFile, settings, "colorLocalAdmin", DEFAULT_COLOR_LOCAL_ADMIN);
+			colorLocalOther = readColor(settingsFile, settings, "colorLocalOther", DEFAULT_COLOR_LOCAL_OTHER);
+			colorLocalDiscord = readColor(settingsFile, settings, "colorLocalDiscord", DEFAULT_COLOR_LOCAL_DISCORD);
 			defaultChatPrefix = settings.getProperty("defaultChatPrefix", "[LOCAL] ");
 			discordChatSyntax = settings.getProperty("discordChatSyntax", "[chat] **PH_PLAYER**: **PH_MESSAGE**");
 
@@ -234,6 +236,22 @@ public class PluginSettings {
 			logger().error("URISyntaxException on initSettings: " + ex.getMessage());
 			ex.printStackTrace();
 		}
+	}
+
+	static String readColor(Path settingsFile, Properties settings, String key, String defaultValue) {
+		String path = JsonSettingsFile.canonicalPath(key);
+		String configured = settings.getProperty(path, settings.getProperty(key));
+		if (configured == null) return defaultValue;
+
+		String color = DiscordColors.hexValue(configured);
+		if (color == null) {
+			logger().warn("Invalid Discord Connect color setting " + key + "; using " + defaultValue);
+			color = defaultValue;
+		}
+		if (!configured.equals(color) && !SettingsFileEditor.writeValue(settingsFile, path, color)) {
+			logger().warn("Could not save migrated Discord Connect color setting " + key);
+		}
+		return color;
 	}
 
 	static Set<String> parseDiscordSnowflakeIds(String configuredIds) {
@@ -373,16 +391,16 @@ public class PluginSettings {
 						"true", AdminSettingsType.BOOLEAN),
 				entry("showGroup", "Show group", "Includes group information in chat messages.", showGroup,
 						"false", AdminSettingsType.BOOLEAN),
-				entry("colorSupport", "Support color", "RichText color used for support messages.", colorSupport,
-						"<color=#782d8e>", AdminSettingsType.STRING),
-				entry("colorLocalSelf", "Local self color", "RichText color for own local chat messages.",
-						colorLocalSelf, "<color=#ddffdd>", AdminSettingsType.STRING),
-				entry("colorLocalAdmin", "Local admin color", "RichText color for local admin messages.",
-						colorLocalAdmin, "<color=#db3208>", AdminSettingsType.STRING),
-				entry("colorLocalOther", "Local other color", "RichText color for other local chat messages.",
-						colorLocalOther, "<color=#dddddd>", AdminSettingsType.STRING),
-				entry("colorLocalDiscord", "Local Discord color", "RichText color for Discord-origin local messages.",
-						colorLocalDiscord, "<color=#ddddff>", AdminSettingsType.STRING),
+				entry("colorSupport", "Support color", "Color used for support messages.", colorSupport,
+						DEFAULT_COLOR_SUPPORT, AdminSettingsType.COLOR),
+				entry("colorLocalSelf", "Local self color", "Color for own local chat messages.",
+						colorLocalSelf, DEFAULT_COLOR_LOCAL_SELF, AdminSettingsType.COLOR),
+				entry("colorLocalAdmin", "Local admin color", "Color for local admin messages.",
+						colorLocalAdmin, DEFAULT_COLOR_LOCAL_ADMIN, AdminSettingsType.COLOR),
+				entry("colorLocalOther", "Local other color", "Color for other local chat messages.",
+						colorLocalOther, DEFAULT_COLOR_LOCAL_OTHER, AdminSettingsType.COLOR),
+				entry("colorLocalDiscord", "Local Discord color", "Color for Discord-origin local messages.",
+						colorLocalDiscord, DEFAULT_COLOR_LOCAL_DISCORD, AdminSettingsType.COLOR),
 				entry("defaultChatPrefix", "Default chat prefix", "Prefix used for ingame chat messages.",
 						defaultChatPrefix, "[\uD83D\uDDE3\uFE0F:**PH_LANGUAGE**] ", AdminSettingsType.STRING),
 				entry("discordChatSyntax", "Discord chat syntax", "Format used for chat messages sent to Discord.",

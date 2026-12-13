@@ -39,6 +39,7 @@ import com.google.gson.Gson;
 
 import de.omegazirkel.risingworld.discordconnect.AdminRestartBridge;
 import de.omegazirkel.risingworld.discordconnect.ChatShortcutParser;
+import de.omegazirkel.risingworld.discordconnect.DiscordColors;
 import de.omegazirkel.risingworld.discordconnect.DiscordConnectPluginInfoStatusProvider;
 import de.omegazirkel.risingworld.discordconnect.DiscordChatMessage;
 import de.omegazirkel.risingworld.discordconnect.DiscordChatConnection;
@@ -58,6 +59,7 @@ import de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose;
 import de.omegazirkel.risingworld.tools.OZLogger;
 import de.omegazirkel.risingworld.tools.PlayerSettings;
 import de.omegazirkel.risingworld.tools.ServerThreadDispatcher;
+import de.omegazirkel.risingworld.tools.bridge.AdvancedChatBridge;
 import de.omegazirkel.risingworld.tools.db.SQLiteConnectionFactory;
 import de.omegazirkel.risingworld.tools.settings.PlayerPluginAdminSettings;
 import de.omegazirkel.risingworld.tools.ui.AssetManager;
@@ -83,6 +85,7 @@ import net.dv8tion.jda.api.requests.ErrorResponse;
  */
 class DiscordConnectRuntime extends Plugin {
 	static final String pluginCMD = "dc";
+	private static final String CHAT_CHANNEL_KEY = "discord";
 
 	public static OZLogger logger() {
 		return OZLogger.getInstance("OZ.DiscordConnect");
@@ -194,6 +197,10 @@ class DiscordConnectRuntime extends Plugin {
 				Purpose.DISCORD, () -> currentChatRoute() != null, false);
 			commandService = new DiscordCommandService((DiscordConnect) this);
 		this.initialize();
+		if (!AdvancedChatBridge.register(this, CHAT_CHANNEL_KEY, "§", "Discord", "📢",
+				this::routeAdvancedChat, this::isChatRoutingAvailable)) {
+			logger().warn("Discord chat prefix registration failed; using standalone Discord routing");
+		}
 		this.statusNotification("tc.status.enabled");
 
 		// register plugin settings
@@ -233,6 +240,10 @@ class DiscordConnectRuntime extends Plugin {
 	/** Explicit bot configuration state. Connection loss never relinquishes chat ownership. */
 	public String getDiscordBotIntegrationState() {
 		return botIntegrationState;
+	}
+
+	public boolean isChatRoutingAvailable() {
+		return currentChatRoute() != null;
 	}
 
 	private void initialize() {
@@ -352,6 +363,7 @@ class DiscordConnectRuntime extends Plugin {
 	 */
 	@Override
 	public void onDisable() {
+		AdvancedChatBridge.unregister(this);
 		botIntegrationState = "unknown";
 		chatConfig = null;
 		chatConnection.reset();
@@ -553,11 +565,11 @@ class DiscordConnectRuntime extends Plugin {
 	 */
 	public void onPlayerChat(PlayerChatEvent event) {
 
-		if (event.isCancelled()) return;
+		if (event.isCancelled() || AdvancedChatBridge.skipNative(CHAT_CHANNEL_KEY, event)) return;
 		ChatRoute route = currentChatRoute();
 		if (route == null) return;
 		String message = event.getChatMessage();
-		String noColorText = message.replaceAll("</?color(?:=#?[A-Fa-f0-9]{6})?>", "");
+		String noColorText = DiscordColors.stripTags(message);
 		pluginGlobalIntercom = getPluginByName("OZ - Global Intercom");
 		if (pluginGlobalIntercom != null) {
 			if (noColorText.startsWith("#%")) noColorText = noColorText.substring(2);
@@ -565,14 +577,21 @@ class DiscordConnectRuntime extends Plugin {
 		}
 		if (noColorText.isBlank()) return;
 		event.setCancelled(true);
-		if (!de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(
-				event.getPlayer(), de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.DISCORD)) {
-			event.getPlayer().sendTextMessage(t.get("tc.chat.consent.required",
-					de.omegazirkel.risingworld.OZTools.getPlayerLanguage(event.getPlayer())));
-			return;
-		}
+		routeOutgoingChat(route, event.getPlayer(), noColorText, false);
+	}
 
-		Player player = event.getPlayer();
+	private boolean routeAdvancedChat(Player player, String message) {
+		ChatRoute route = currentChatRoute();
+		return route != null && routeOutgoingChat(route, player, DiscordColors.stripTags(message), true);
+	}
+
+	private boolean routeOutgoingChat(ChatRoute route, Player player, String noColorText, boolean advancedChat) {
+		if (!ExternalDataConsent.isGranted(player, Purpose.DISCORD)) {
+			player.sendTextMessage(t.get("tc.chat.consent.required", player));
+			return false;
+		}
+		if (noColorText.isBlank()) return true;
+
 		String teleportCommand = "`goto " + player.getPosition().toString().replaceAll("[,()]", "") + "`";
 		ChatShortcutParser.Result shortcuts = ChatShortcutParser.parse(noColorText, teleportCommand);
 		noColorText = shortcuts.message();
@@ -612,7 +631,14 @@ class DiscordConnectRuntime extends Plugin {
 			submitPlayerChat(route, player.getDbID(), player.getName(), noColorText, null,
 					de.omegazirkel.risingworld.OZTools.getPlayerLanguage(player));
 		}
-		broadcastChatMessage(player, noColorText);
+		if (advancedChat) {
+			String color = player.isAdmin() ? s.colorLocalAdmin : s.colorLocalOther;
+			AdvancedChatBridge.sendFromPlayer(CHAT_CHANNEL_KEY, player, noColorText, color,
+					recipient -> ExternalDataConsent.isGranted(recipient, Purpose.DISCORD));
+		} else {
+			broadcastChatMessage(player, noColorText);
+		}
+		return true;
 	}
 
 	private boolean isGlobalIntercomMessage(Player player, String message) {
@@ -653,8 +679,8 @@ class DiscordConnectRuntime extends Plugin {
 			}
 
 			player.sendTextMessage(
-					color + s.defaultChatPrefix.replace("**PH_LANGUAGE**", de.omegazirkel.risingworld.OZTools.getPlayerLanguage(eventPlayer))
-							+ eventPlayer.getName() + group + ": " + c.text + noColorText);
+					Colors.chatLine(DiscordColors.tag(color), s.defaultChatPrefix.replace("**PH_LANGUAGE**", de.omegazirkel.risingworld.OZTools.getPlayerLanguage(eventPlayer))
+							+ eventPlayer.getName() + group, noColorText));
 		}
 	}
 
@@ -1091,15 +1117,21 @@ class DiscordConnectRuntime extends Plugin {
 				return;
 			}
 			String color = message.admin() && s.showGroup ? s.colorLocalAdmin : s.colorLocalDiscord;
+			if (renderWithAdvancedChat(message.displayName(), message.content(), color)) return;
 			String group = message.admin() && s.showGroup ? " (discord/admin)" : "";
 			for (Player player : Server.getAllPlayers()) {
 				if (de.omegazirkel.risingworld.tools.ExternalDataConsent.isGranted(player,
 						de.omegazirkel.risingworld.tools.ExternalDataConsent.Purpose.DISCORD)) {
-					player.sendTextMessage(color + s.defaultChatPrefix.replace("**PH_LANGUAGE**", "discord")
-							+ message.displayName() + group + ": " + c.endTag + message.content());
+					player.sendTextMessage(Colors.chatLine(DiscordColors.tag(color), s.defaultChatPrefix.replace("**PH_LANGUAGE**", "discord")
+							+ message.displayName() + group, message.content()));
 				}
 			}
 		});
+	}
+
+	private boolean renderWithAdvancedChat(String name, String message, String color) {
+		return AdvancedChatBridge.sendToChannel(CHAT_CHANNEL_KEY, name, message, null, color,
+				player -> ExternalDataConsent.isGranted(player, Purpose.DISCORD));
 	}
 
 	public boolean dispatchDiscordCommand(DiscordCommandRequest request) {
